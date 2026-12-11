@@ -29,6 +29,9 @@ spms/local_settings.py
 # 模型压缩包（仓库只保留 onnx 权重，不提交下载包）
 *.zip
 
+# 本地样例图（含真实车牌，仅本机回归用，不入库）
+/models/sample.jpg
+
 # 测试 / 覆盖率
 .pytest_cache/
 .coverage

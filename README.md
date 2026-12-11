@@ -5,7 +5,7 @@
 
 ![数据看板](docs/data-dashboard.png)
 
-识别效果（`scripts/check_plate.py --save` 生成，框与置信度直接画在抓拍图上）：
+识别效果（`scripts/check_plate.py --save` 生成，框与置信度直接画在抓拍图上；**车牌已做马赛克处理**）：
 
 ![识别标注](docs/plate_marked.jpg)
 
@@ -142,7 +142,7 @@ spms/
 ├── models/
 │   ├── hyperlpr3/20230229/onnx/   # 4 个 ONNX 权重
 │   ├── _home/.hyperlpr3/20230229/ # 占位目录，阻止导入时联网下载
-│   └── sample.jpg                 # 识别样例
+│   └── sample.jpg                 # 本地样例图（含真实车牌，未入库；自备抓拍图亦可）
 ├── docs/                          # 截图（data-dashboard.png / plate_marked.jpg）
 ├── media/                         # 抓拍图、车辆照片（运行时生成，不入库）
 └── logs/                          # spms.log / error.log（运行时生成，不入库）
@@ -460,9 +460,11 @@ python scripts/billing_cases.py
 | `manage.py check` | 0 issues |
 | 单元测试 | **15 / 15 通过**（计费 6 + 车牌校验 4 + 模型 2 + 车主补填 3） |
 | 端到端自检 | **42 / 42 通过** |
-| 单图识别 | `models/sample.jpg` → `苏ED5172`，置信度 `0.7312`（medium），70–140ms |
+| 单图识别 | `models/sample.jpg` → `苏E***72`（本地样例图，未入库），置信度 `0.7312`（medium），70–140ms |
 | 计费用例 | **12 / 12 通过** |
 | 数据库实测 | MySQL 8.0 完成 `migrate` + `init_data`，页面与接口全部 200 |
+
+> 样例图 `models/sample.jpg` 因含真实车牌**未纳入仓库**。clone 后如果没有放入样例图，`smoke_check.py` 会自动跳过识别相关的 3 项（其余项照常执行并计入结果），`check_plate.py` 会提示图片不存在；放入任意一张自己的抓拍图即可恢复完整自检。
 
 论文/答辩可用的演示顺序（约 5 分钟）：看板看 7 日折线与 24 小时分布 → 点某天联动当日流水 → 车辆新增（先故意填错车牌看字段级报错）→ 月卡下载模板并导入 → 入场页摄像头抓拍识别 → 低置信时人工确认 → 出场结算并念计费明细 → 台账按日期筛选后导出 → 异常台账处理一条 → 交接班结算。
 
@@ -490,7 +492,7 @@ python scripts/billing_cases.py
 | 页面提示 `Invalid HTTP_HOST header` | 用 `127.0.0.1` / `localhost` 访问；其它地址要加进 `SPMS_ALLOWED_HOSTS` |
 | 摄像头打不开 / 无画面 | 必须 `http://127.0.0.1:8000`（或 https）；检查系统相机权限、是否被其它程序占用 |
 | 提示「识别模型不可用」 | 确认 `models/hyperlpr3/20230229/onnx/` 下 4 个 `.onnx` 存在；检查 `SPMS_PLATE_MODEL_DIR` |
-| 识别提示「未检测到车牌」 | 光线/角度问题，可重拍或人工录入；用 `models/sample.jpg` 做回归验证 |
+| 识别提示「未检测到车牌」 | 光线/角度问题，可重拍或人工录入；把一张抓拍图放到 `models/sample.jpg` 可做回归验证 |
 | 看板数字全是 0 | MySQL 未装时区表时 `__date` 会静默返回空；本项目已改为本地零点区间，若自行改回 `__date` 会复现 |
 | 静态资源 404 | 开发环境由 `runserver` 托管；生产需 `collectstatic` 并配 Nginx |
 | `logs/error.log` 有 Ajax 异常 | 业务异常已被兜底为 JSON，按日志里的视图名与堆栈定位 |
