@@ -1,0 +1,216 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}月卡管理{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>月卡管理</h2>
+        <div class="sub">共 {{ total_count }} 张卡 · 7 天内到期 {{ expiring_count }} 张 · 有效期内出场免收停车费</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'card_template' %}" class="btn btn-outline-secondary">下载导入模板</a>
+        <button class="btn btn-outline-secondary" onclick="openImportModal()">Excel 批量导入</button>
+        <button class="btn btn-primary" onclick="openCardForm()">新增月卡</button>
+    </div>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get">
+            <input type="text" name="q" value="{{ keyword }}" class="form-control" style="width:220px;" placeholder="车牌 / 车主">
+            <select name="status" class="form-select" style="width:140px;">
+                <option value="">全部状态</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <div class="form-check ms-1">
+                <input class="form-check-input" type="checkbox" name="expiring" value="1" id="expiringCheck"
+                       {% if expiring == '1' %}checked{% endif %}>
+                <label class="form-check-label small" for="expiringCheck">仅看 7 天内到期</label>
+            </div>
+            <button class="btn btn-outline-secondary" type="submit">筛选</button>
+            {% if keyword or status or expiring %}<a href="{% url 'card_list' %}" class="btn btn-link btn-sm">重置</a>{% endif %}
+        </form>
+        <div class="small-note">导入时同一车牌已有有效月卡会自动跳过</div>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:52px;">ID</th>
+            <th style="width:120px;">车牌</th>
+            <th>车主</th>
+            <th style="width:120px;">生效日期</th>
+            <th style="width:120px;">到期日期</th>
+            <th style="width:100px;">金额(元)</th>
+            <th style="width:88px;">状态</th>
+            <th style="width:86px;">剩余</th>
+            <th style="width:190px;">操作</th>
+        </tr>
+        </thead>
+        <tbody id="cardRows">
+        {% include 'card/_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="cardPagination">{{ page_string }}</div>
+</div>
+
+<!-- 导入弹窗 -->
+<div class="modal fade" id="importModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">Excel 批量导入月卡</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="importForm">
+                    {% csrf_token %}
+                    <label class="form-label">选择文件（.xlsx）</label>
+                    <input type="file" name="file" class="form-control" accept=".xlsx">
+                    <div class="small-note mt-2">
+                        表头：车牌号 / 生效日期 / 到期日期 / 金额 / 备注。
+                        可先下载导入模板；车辆档案不存在时会自动建档。
+                    </div>
+                </form>
+                <div id="importResult" class="mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
+                <button class="btn btn-primary" onclick="submitImport()">开始导入</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 续费弹窗 -->
+<div class="modal fade" id="renewModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">月卡续费</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small-note mb-2" id="renewPlate"></div>
+                <label class="form-label">新的到期日期</label>
+                <input type="date" class="form-control" id="renewEndDate">
+                <div class="invalid-hint" id="renewHint"></div>
+                <input type="hidden" id="renewCardId">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="submitRenew()">确认续费</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const CARD_FRAGMENT = "{% url 'card_fragment' %}";
+    const TODAY = "{{ today|date:'Y-m-d' }}";
+
+    function cardQuery() {
+        const params = new URLSearchParams(window.location.search);
+        return params.toString();
+    }
+
+    async function refreshCards() {
+        const res = await SPMS.request(CARD_FRAGMENT + '?' + cardQuery());
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        document.getElementById('cardRows').innerHTML = res.data.rows;
+        document.getElementById('cardPagination').innerHTML = res.data.pagination;
+    }
+
+    async function openCardForm(id) {
+        const url = "{% url 'card_form' %}" + (id ? ('?id=' + id) : '');
+        const res = await SPMS.request(url);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        SPMS.openFormModal({ title: id ? '编辑月卡' : '新增月卡', html: res.data.html });
+    }
+
+    document.addEventListener('submit', async function (event) {
+        const form = event.target;
+        if (form.id !== 'modalForm') return;
+        event.preventDefault();
+        const btn = document.getElementById('formModalSubmit');
+        btn.disabled = true;
+        const res = await SPMS.request("{% url 'card_save' %}", { method: 'POST', body: new FormData(form) });
+        btn.disabled = false;
+        if (!res.status) {
+            SPMS.showErrors(form, res.errors);
+            SPMS.toast(res.error || '保存失败', 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message);
+        refreshCards();
+    });
+
+    function deleteCard(id, plate) {
+        SPMS.confirm(`确定删除「${plate}」的这张月卡吗？`, async function () {
+            const body = new FormData();
+            body.append('id', id);
+            const res = await SPMS.request("{% url 'card_delete' %}", { method: 'POST', body: body });
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            SPMS.toast(res.data.message);
+            refreshCards();
+        });
+    }
+
+    function openRenew(id, plate, endDate) {
+        document.getElementById('renewCardId').value = id;
+        document.getElementById('renewPlate').textContent = `${plate} · 当前到期：${endDate}`;
+        document.getElementById('renewHint').textContent = '';
+        const input = document.getElementById('renewEndDate');
+        input.value = '';
+        input.min = endDate;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('renewModal')).show();
+    }
+
+    async function submitRenew() {
+        const id = document.getElementById('renewCardId').value;
+        const value = document.getElementById('renewEndDate').value;
+        const hint = document.getElementById('renewHint');
+        if (!value) { hint.textContent = '请选择新的到期日期'; return; }
+        const body = new FormData();
+        body.append('id', id);
+        body.append('new_end_date', value);
+        const res = await SPMS.request("{% url 'card_renew' %}", { method: 'POST', body: body });
+        if (!res.status) {
+            hint.textContent = (res.errors && res.errors.new_end_date && res.errors.new_end_date[0]) || res.error;
+            return;
+        }
+        bootstrap.Modal.getInstance(document.getElementById('renewModal')).hide();
+        SPMS.toast(res.data.message);
+        refreshCards();
+    }
+
+    function openImportModal() {
+        document.getElementById('importResult').innerHTML = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('importModal')).show();
+    }
+
+    async function submitImport() {
+        const form = document.getElementById('importForm');
+        const fileInput = form.querySelector('input[type=file]');
+        if (!fileInput.files.length) { SPMS.toast('请先选择 Excel 文件', 'warn'); return; }
+        const res = await SPMS.request("{% url 'card_import' %}", { method: 'POST', body: new FormData(form) });
+        const box = document.getElementById('importResult');
+        if (!res.status) {
+            box.innerHTML = `<div class="alert alert-danger py-2">${res.error}</div>`;
+            return;
+        }
+        const data = res.data;
+        let html = `<div class="alert alert-success py-2">${data.message}</div>`;
+        if (data.messages && data.messages.length) {
+            html += '<div class="small-note">' + data.messages.map(m => `· ${m}`).join('<br>') + '</div>';
+        }
+        box.innerHTML = html;
+        refreshCards();
+    }
+</script>
+{% endblock %}

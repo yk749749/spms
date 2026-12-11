@@ -1,0 +1,114 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}异常台账{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>异常台账</h2>
+        <div class="sub">共 {{ counts.total }} 条 · 待处理 {{ counts.unhandled }} 条 · 处理后会记录处理人与时间</div>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <span class="status status-unhandled">无入场 {{ counts.by_type.no_entry|default:0 }}</span>
+        <span class="status status-abnormal">重复入场 {{ counts.by_type.duplicate_entry|default:0 }}</span>
+        <span class="status status-abnormal">车位已满 {{ counts.by_type.lot_full|default:0 }}</span>
+    </div>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get">
+            <input type="text" name="q" value="{{ filters.keyword }}" class="form-control" style="width:200px;" placeholder="车牌 / 说明">
+            <select name="type" class="form-select" style="width:150px;">
+                <option value="">全部类型</option>
+                {% for value, label in type_choices %}
+                    <option value="{{ value }}" {% if filters.type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="form-select" style="width:130px;">
+                <option value="">全部状态</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-outline-secondary" type="submit">筛选</button>
+            {% if filters.keyword or filters.type or filters.status %}
+                <a href="{% url 'anomaly_list' %}" class="btn btn-link btn-sm">重置</a>
+            {% endif %}
+        </form>
+        <div class="small-note">超时未出场由系统巡检生成，其余在业务发生时自动记录</div>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:56px;">ID</th>
+            <th style="width:112px;">车牌</th>
+            <th style="width:112px;">类型</th>
+            <th>说明</th>
+            <th style="width:116px;">关联记录</th>
+            <th style="width:140px;">发生时间</th>
+            <th style="width:84px;">状态</th>
+            <th style="width:150px;">处理</th>
+        </tr>
+        </thead>
+        <tbody id="anomalyRows">
+        {% include 'anomaly/_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="anomalyPagination">{{ page_string }}</div>
+</div>
+
+<div class="modal fade" id="handleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">处理异常</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small-note mb-2" id="handleInfo"></div>
+                <label class="form-label">处理备注</label>
+                <textarea class="form-control" id="handleNote" rows="3" placeholder="如：已现场核实，补录完成"></textarea>
+                <input type="hidden" id="handleId">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" id="btnHandleSubmit">标记已处理</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const ANOMALY_FRAGMENT = "{% url 'anomaly_fragment' %}";
+
+    async function refreshAnomalies() {
+        const query = new URLSearchParams(window.location.search).toString();
+        const res = await SPMS.request(ANOMALY_FRAGMENT + '?' + query);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        document.getElementById('anomalyRows').innerHTML = res.data.rows;
+        document.getElementById('anomalyPagination').innerHTML = res.data.pagination;
+    }
+
+    function openHandle(id, type, plate) {
+        document.getElementById('handleId').value = id;
+        document.getElementById('handleInfo').textContent = `${type} · ${plate || '无车牌'}`;
+        document.getElementById('handleNote').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('handleModal')).show();
+    }
+
+    document.getElementById('btnHandleSubmit').addEventListener('click', async function () {
+        const body = new FormData();
+        body.append('id', document.getElementById('handleId').value);
+        body.append('note', document.getElementById('handleNote').value);
+        const res = await SPMS.request("{% url 'anomaly_handle' %}", { method: 'POST', body: body });
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        bootstrap.Modal.getInstance(document.getElementById('handleModal')).hide();
+        SPMS.toast(res.data.message);
+        refreshAnomalies();
+    });
+</script>
+{% endblock %}

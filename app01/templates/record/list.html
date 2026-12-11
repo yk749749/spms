@@ -1,0 +1,188 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}停车记录{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>停车记录 / 台账</h2>
+        <div class="sub">共 {{ total_count }} 条 · 翻页与导出都会保留当前筛选条件</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" id="exportBtn" href="{% url 'record_export' %}?{{ request.GET.urlencode }}">导出 Excel</a>
+        {% if current_user.is_admin_role %}
+            <button class="btn btn-outline-danger" onclick="voidSelected()">批量作废</button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get">
+            <input type="text" name="q" value="{{ filters.keyword }}" class="form-control" style="width:200px;" placeholder="车牌 / 车主">
+            <select name="status" class="form-select" style="width:132px;">
+                <option value="">全部状态</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <input type="date" name="start" value="{{ filters.start }}" class="form-control" style="width:150px;">
+            <span class="text-muted small">至</span>
+            <input type="date" name="end" value="{{ filters.end }}" class="form-control" style="width:150px;">
+            <button class="btn btn-outline-secondary" type="submit">筛选</button>
+            {% if filters.keyword or filters.status or filters.start or filters.end %}
+                <a href="{% url 'record_list' %}" class="btn btn-link btn-sm">重置</a>
+            {% endif %}
+        </form>
+        <div class="small-note">
+            在场 {{ status_counts.in|default:0 }} · 已收费 {{ status_counts.paid|default:0 }} ·
+            免费 {{ status_counts.free|default:0 }} · 月卡 {{ status_counts.card|default:0 }}
+        </div>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            {% if current_user.is_admin_role %}<th style="width:36px;"><input type="checkbox" id="checkAll"></th>{% endif %}
+            <th style="width:60px;">ID</th>
+            <th style="width:118px;">车牌</th>
+            <th>车主</th>
+            <th style="width:130px;">入场</th>
+            <th style="width:130px;">出场</th>
+            <th style="width:96px;">时长</th>
+            <th style="width:84px;">金额</th>
+            <th style="width:84px;">状态</th>
+            <th style="width:78px;">来源</th>
+            <th style="width:88px;">操作员</th>
+            <th style="width:74px;">操作</th>
+        </tr>
+        </thead>
+        <tbody id="recordRows">
+        {% include 'record/_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="recordPagination">{{ page_string }}</div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const RECORD_FRAGMENT = "{% url 'record_fragment' %}";
+    const OWNER_URL = "{% url 'record_owner' %}";
+
+    function recordQuery() {
+        return new URLSearchParams(window.location.search).toString();
+    }
+
+    async function refreshRecords() {
+        const res = await SPMS.request(RECORD_FRAGMENT + '?' + recordQuery());
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        document.getElementById('recordRows').innerHTML = res.data.rows;
+        document.getElementById('recordPagination').innerHTML = res.data.pagination;
+        bindCheckAll();
+    }
+
+    function bindCheckAll() {
+        const all = document.getElementById('checkAll');
+        if (!all) return;
+        all.addEventListener('change', function () {
+            document.querySelectorAll('.row-check').forEach(cb => { cb.checked = all.checked; });
+        });
+    }
+    bindCheckAll();
+
+    // ---- 补填车主：识别入场只有车牌时，收费员问到姓名就能补上 ----
+    document.getElementById('recordRows').addEventListener('click', function (event) {
+        const btn = event.target.closest('.owner-fill');
+        if (!btn) return;
+        fillOwner(btn.dataset.plate);
+    });
+
+    function fillOwner(plate) {
+        const html = `
+            <form id="modalForm" data-action="owner" novalidate>
+                <div class="mb-3">
+                    <div class="kv"><span>车牌</span><span><span class="plate">${plate}</span></span></div>
+                </div>
+                <label class="form-label">车主姓名 <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" name="owner" maxlength="30"
+                       placeholder="如：张伟" autocomplete="off">
+                <input type="hidden" name="plate_no" value="${plate}">
+                <div class="small-note mt-2">保存后自动为该车牌建档（或更新档案），该车牌历史记录的车主也会一并补上。</div>
+            </form>`;
+        SPMS.openFormModal({ title: '补填车主', html: html });
+        const input = document.querySelector('#formModalBody [name="owner"]');
+        if (input) input.focus();
+    }
+
+    document.addEventListener('submit', async function (event) {
+        const form = event.target;
+        if (form.id !== 'modalForm' || form.dataset.action !== 'owner') return;
+        event.preventDefault();
+        const submitBtn = document.getElementById('formModalSubmit');
+        submitBtn.disabled = true;
+        const res = await SPMS.request(OWNER_URL, { method: 'POST', body: new FormData(form) });
+        submitBtn.disabled = false;
+        if (!res.status) {
+            SPMS.showErrors(form, res.errors);
+            SPMS.toast(res.error || '保存失败', 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message);
+        refreshRecords();
+    });
+
+    async function openDetail(id) {        const res = await SPMS.request("{% url 'record_detail' %}?id=" + id);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        const d = res.data;
+        const anomalies = d.anomalies.length
+            ? d.anomalies.map(a => `· ${a.type}（${a.status}）${a.description}`).join('<br>')
+            : '无';
+        const html = `
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="kv"><span>记录号</span><span>#${d.id}</span></div>
+                    <div class="kv"><span>车牌</span><span>${d.plate_no}</span></div>
+                    <div class="kv"><span>车主 / 手机</span><span>${d.owner || '—'} / ${d.phone || '—'}</span></div>
+                    <div class="kv"><span>入场</span><span>${d.entry_time}</span></div>
+                    <div class="kv"><span>出场</span><span>${d.exit_time}</span></div>
+                    <div class="kv"><span>时长</span><span>${d.duration_text}</span></div>
+                    <div class="kv"><span>金额</span><span>¥${d.amount.toFixed(2)}</span></div>
+                    <div class="kv"><span>状态</span><span>${d.status_text} · ${d.source_text}</span></div>
+                    <div class="kv"><span>车位</span><span>${d.space || '—'}</span></div>
+                    <div class="kv"><span>操作员</span><span>入场 ${d.entry_operator || '—'} / 出场 ${d.operator || '—'}</span></div>
+                    <div class="kv"><span>置信度</span><span>入场 ${d.entry_confidence === null ? '—' : (d.entry_confidence * 100).toFixed(1) + '%'} / 出场 ${d.exit_confidence === null ? '—' : (d.exit_confidence * 100).toFixed(1) + '%'}</span></div>
+                </div>
+                <div class="col-md-6">
+                    <div class="small-note mb-1">抓拍图</div>
+                    <div class="d-flex gap-2">
+                        ${d.entry_image ? `<img src="${d.entry_image}" style="width:48%;border-radius:8px;border:1px solid var(--line);">` : '<span class="text-muted small">无入场图</span>'}
+                        ${d.exit_image ? `<img src="${d.exit_image}" style="width:48%;border-radius:8px;border:1px solid var(--line);">` : '<span class="text-muted small">无出场图</span>'}
+                    </div>
+                    <div class="small-note mt-3 mb-1">关联异常</div>
+                    <div class="small">${anomalies}</div>
+                </div>
+                <div class="col-12">
+                    <div class="small-note mb-1">计费明细</div>
+                    <div class="receipt">${(d.billing_detail || '').replace(/</g, '&lt;')}</div>
+                </div>
+            </div>`;
+        SPMS.openFormModal({ title: '停车记录详情', html: html, hideSubmit: true });
+    }
+
+    async function voidSelected() {
+        const ids = Array.from(document.querySelectorAll('.row-check:checked')).map(cb => cb.value);
+        if (!ids.length) { SPMS.toast('请先勾选要作废的记录', 'warn'); return; }
+        SPMS.confirm(`确定作废选中的 ${ids.length} 条记录吗？作废后不可恢复。`, async function () {
+            const body = new FormData();
+            body.append('ids', ids.join(','));
+            const res = await SPMS.request("{% url 'record_void' %}", { method: 'POST', body: body });
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            SPMS.toast(res.data.message);
+            refreshRecords();
+        });
+    }
+</script>
+{% endblock %}

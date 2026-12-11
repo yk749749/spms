@@ -1,0 +1,27 @@
+{% load spms_tags %}
+{% for obj in queryset %}
+    <tr>
+        <td>{{ obj.id }}</td>
+        <td><span class="plate">{{ obj.plate_no|default:"—" }}</span></td>
+        <td><span class="status status-abnormal">{{ obj.get_anomaly_type_display }}</span></td>
+        <td class="small">{{ obj.description|default:"—" }}</td>
+        <td class="small text-muted">
+            {% if obj.record %}#{{ obj.record_id }} {{ obj.record.entry_time|date:"m-d H:i" }}{% else %}—{% endif %}
+        </td>
+        <td class="small">{{ obj.create_time|date:"Y-m-d H:i" }}</td>
+        <td><span class="status {{ obj.status|status_class }}">{{ obj.get_status_display }}</span></td>
+        <td>
+            {% if obj.status == 'unhandled' %}
+                <button class="btn btn-sm btn-outline-primary"
+                        onclick="openHandle({{ obj.id }}, '{{ obj.get_anomaly_type_display }}', '{{ obj.plate_no|escapejs }}')">标记处理</button>
+            {% else %}
+                <div class="small text-muted">
+                    {{ obj.handled_by.display_name|default:"—" }}
+                    {% if obj.handled_at %}<br>{{ obj.handled_at|date:"m-d H:i" }}{% endif %}
+                </div>
+            {% endif %}
+        </td>
+    </tr>
+{% empty %}
+    <tr><td colspan="8" class="empty">没有符合条件的异常</td></tr>
+{% endfor %}

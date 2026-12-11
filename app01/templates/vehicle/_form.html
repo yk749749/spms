@@ -1,0 +1,77 @@
+<form id="modalForm" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+    {% endif %}
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">车牌号 <span class="text-danger">*</span></label>
+            {{ form.plate_no }}
+            {% if form.plate_no.errors %}<div class="invalid-hint">{{ form.plate_no.errors.0 }}</div>{% endif %}
+            <div class="small-note mt-1" id="plateHint">示例：川A12345 / 川AD12345（新能源 8 位）</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">车主 <span class="text-danger">*</span></label>
+            {{ form.owner }}
+            {% if form.owner.errors %}<div class="invalid-hint">{{ form.owner.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">手机号 <span class="text-danger">*</span></label>
+            {{ form.phone }}
+            {% if form.phone.errors %}<div class="invalid-hint">{{ form.phone.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">车型</label>
+            {{ form.car_type }}
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">状态</label>
+            {{ form.status }}
+        </div>
+        <div class="col-md-7">
+            <label class="form-label">车辆照片</label>
+            {{ form.photo }}
+            {% if form.photo.errors %}<div class="invalid-hint">{{ form.photo.errors.0 }}</div>{% endif %}
+            {% if instance.photo %}
+                <div class="mt-2"><img src="{{ instance.photo.url }}" class="thumb" style="width:110px;height:74px;"></div>
+            {% endif %}
+        </div>
+        <div class="col-md-5">
+            <label class="form-label">备注</label>
+            {{ form.remark }}
+        </div>
+    </div>
+</form>
+
+<script>
+    (function () {
+        const input = document.querySelector('#modalForm [name="plate_no"]');
+        const hint = document.getElementById('plateHint');
+        if (!input) return;
+        const provinces = "京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领";
+        const regex = new RegExp(`^[${provinces}][A-HJ-NP-Z][A-HJ-NP-Z0-9]{5,6}([挂学警港澳])?$`);
+
+        input.addEventListener('input', function () {
+            const value = input.value.replace(/[·\s.]/g, '').toUpperCase();
+            input.value = value;
+            if (!value) {
+                hint.textContent = "示例：川A12345 / 川AD12345（新能源 8 位）";
+                hint.className = 'small-note mt-1';
+                input.classList.remove('is-invalid', 'is-valid');
+                return;
+            }
+            if (regex.test(value)) {
+                hint.textContent = '车牌格式正确';
+                hint.className = 'small-note mt-1 text-success';
+                input.classList.remove('is-invalid');
+                input.classList.add('is-valid');
+            } else {
+                hint.textContent = '车牌格式不正确';
+                hint.className = 'small-note mt-1 text-danger';
+                input.classList.remove('is-valid');
+                input.classList.add('is-invalid');
+            }
+        });
+    })();
+</script>

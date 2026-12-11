@@ -1,0 +1,36 @@
+{% load spms_tags %}
+{% for obj in queryset %}
+    <tr>
+        <td>{{ obj.id }}</td>
+        <td><span class="plate">{{ obj.plate_no }}</span></td>
+        <td>{{ obj.vehicle.owner }}</td>
+        <td>{{ obj.start_date|date:"Y-m-d" }}</td>
+        <td class="{{ obj.is_expiring|yesno:'text-warning fw-semibold,,' }}">{{ obj.end_date|date:"Y-m-d" }}</td>
+        <td>{{ obj.amount|money }}</td>
+        <td>
+            {% if obj.is_valid %}
+                <span class="status status-paid">生效中</span>
+            {% elif obj.status == 'disabled' %}
+                <span class="status status-void">已停用</span>
+            {% else %}
+                <span class="status status-free">已到期</span>
+            {% endif %}
+        </td>
+        <td>
+            {% if obj.days_left >= 0 %}{{ obj.days_left }} 天{% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td>
+            {% if current_user.is_admin_role %}
+                <button class="btn btn-sm btn-outline-primary" onclick="openCardForm({{ obj.id }})">编辑</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        onclick="openRenew({{ obj.id }}, '{{ obj.plate_no }}', '{{ obj.end_date|date:'Y-m-d' }}')">续费</button>
+                <button class="btn btn-sm btn-outline-danger"
+                        onclick="deleteCard({{ obj.id }}, '{{ obj.plate_no }}')">删除</button>
+            {% else %}
+                <span class="text-muted small">仅管理员可编辑</span>
+            {% endif %}
+        </td>
+    </tr>
+{% empty %}
+    <tr><td colspan="9" class="empty">没有符合条件的月卡</td></tr>
+{% endfor %}

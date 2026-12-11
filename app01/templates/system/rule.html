@@ -1,0 +1,96 @@
+{% extends 'layout.html' %}
+{% block title %}计费规则{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>计费规则</h2>
+        <div class="sub">规则写入数据库，出场计费实时读取；修改后立即生效</div>
+    </div>
+</div>
+
+<div class="card-box">
+    <form id="ruleForm">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">规则名称</label>
+                {{ form.name }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">免费时长（分钟）</label>
+                {{ form.free_minutes }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">计费单位（分钟）</label>
+                {{ form.unit_minutes }}
+                <div class="small-note">15 分钟向上取整即填 15</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">首段时长（分钟）</label>
+                {{ form.first_period_minutes }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">首段单价（元）</label>
+                {{ form.first_period_price }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">后续单价（元/小时）</label>
+                {{ form.extra_hour_price }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">单日封顶（元）</label>
+                {{ form.daily_cap }}
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    {{ form.is_active }}
+                    <label class="form-check-label">启用该规则（保存时其余规则自动停用）</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-4 d-flex gap-2 align-items-center">
+            <button type="submit" class="btn btn-primary">保存规则</button>
+            <span class="small-note">当前规则：免费 {{ rule.free_minutes|default:15 }} 分钟，首段 {{ rule.first_period_minutes|default:60 }} 分钟 {{ rule.first_period_price|default:5 }} 元，后续 {{ rule.extra_hour_price|default:2 }} 元/小时，封顶 {{ rule.daily_cap|default:30 }} 元</span>
+        </div>
+    </form>
+</div>
+
+<div class="card-box">
+    <div class="section-title">最近修改记录</div>
+    <table class="table table-sm">
+        <thead><tr><th>名称</th><th>免费</th><th>首段</th><th>后续</th><th>封顶</th><th>启用</th><th>更新时间</th></tr></thead>
+        <tbody>
+        {% for item in history %}
+            <tr>
+                <td>{{ item.name }}</td>
+                <td>{{ item.free_minutes }} 分钟</td>
+                <td>{{ item.first_period_minutes }} 分钟 / {{ item.first_period_price }} 元</td>
+                <td>{{ item.extra_hour_price }} 元/小时</td>
+                <td>{{ item.daily_cap }} 元</td>
+                <td>{{ item.is_active|yesno:"是,否" }}</td>
+                <td class="small">{{ item.update_time|date:"Y-m-d H:i" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="empty">暂无历史规则</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    document.getElementById('ruleForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const res = await SPMS.request("{% url 'rule_save' %}", { method: 'POST', body: new FormData(event.target) });
+        if (!res.status) {
+            SPMS.showErrors(event.target, res.errors);
+            SPMS.toast(res.error, 'error');
+            return;
+        }
+        SPMS.toast(res.data.message);
+        setTimeout(() => window.location.reload(), 500);
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,26 @@
+<form id="modalForm" novalidate>
+    {% csrf_token %}
+    <div class="row g-3">
+        <div class="col-md-7">
+            <label class="form-label">车场名称</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="invalid-hint">{{ form.name.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-5">
+            <label class="form-label">总车位</label>
+            {{ form.total_spaces }}
+            {% if form.total_spaces.errors %}<div class="invalid-hint">{{ form.total_spaces.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-12">
+            <label class="form-label">地址</label>
+            {{ form.address }}
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                {{ form.is_active }}
+                <label class="form-check-label">启用该车场</label>
+            </div>
+        </div>
+    </div>
+    <div class="small-note mt-3">总车位用于判断“车位已满”；如配置了具体车位，入场时还会自动分配空闲车位。</div>
+</form>

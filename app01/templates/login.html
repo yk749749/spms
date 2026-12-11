@@ -1,0 +1,69 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>登录 · 智慧停车管理系统</title>
+    <link rel="stylesheet" href="{% static 'plugins/bootstrap-5.3.3/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body class="login-body">
+<div class="login-shell">
+    <section class="login-hero">
+        <div class="hero-mark">P</div>
+        <h1>智慧停车管理系统</h1>
+        <p>摄像头识别车牌 · 自动判定进出场 · 计费与台账一体化</p>
+        <ul>
+            <li>车牌识别（hyperlpr3 · CPU 本地推理）</li>
+            <li>15 分钟免费 / 首小时 5 元 / 单日封顶 30 元</li>
+            <li>月卡、异常、看板、Excel 导入导出</li>
+        </ul>
+    </section>
+
+    <section class="login-card">
+        <h2>账号登录</h2>
+        <p class="text-muted small mb-4">请使用管理员或收费员账号登录</p>
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" novalidate>
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label">用户名</label>
+                {{ form.username }}
+                {% if form.username.errors %}<div class="invalid-hint">{{ form.username.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="mb-3">
+                <label class="form-label">密码</label>
+                {{ form.password }}
+                {% if form.password.errors %}<div class="invalid-hint">{{ form.password.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="mb-4">
+                <label class="form-label">图片验证码</label>
+                <div class="captcha-row">
+                    {{ form.code }}
+                    <img id="captchaImg" src="{% url 'captcha' %}" alt="验证码" title="点击刷新">
+                </div>
+                {% if form.code.errors %}<div class="invalid-hint">{{ form.code.errors.0 }}</div>{% endif %}
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2">登录系统</button>
+        </form>
+
+        <div class="login-tip">
+            <div>演示账号</div>
+            <span>管理员 admin / admin123456</span>
+            <span>收费员 cashier / cashier123</span>
+        </div>
+    </section>
+</div>
+
+<script>
+    document.getElementById('captchaImg').addEventListener('click', function () {
+        this.src = "{% url 'captcha' %}?t=" + Date.now();
+    });
+</script>
+</body>
+</html>

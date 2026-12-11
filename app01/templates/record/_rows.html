@@ -1,0 +1,32 @@
+{% load spms_tags %}
+{% for obj in queryset %}
+    <tr>
+        {% if current_user.is_admin_role %}
+            <td><input type="checkbox" class="row-check" value="{{ obj.id }}"></td>
+        {% endif %}
+        <td>{{ obj.id }}</td>
+        <td><span class="plate {% if obj.vehicle and obj.vehicle.car_type == 'new_energy' %}green{% endif %}">{{ obj.plate_no }}</span></td>
+        <td>
+            {% if obj.vehicle.owner %}
+                {{ obj.vehicle.owner }}
+            {% else %}
+                <button type="button" class="btn btn-sm btn-link p-0 owner-fill"
+                        data-plate="{{ obj.plate_no }}" title="识别入场的新车辆可以在这里补填车主">填车主</button>
+            {% endif %}
+        </td>
+        <td>{{ obj.entry_time|date:"Y-m-d H:i" }}</td>
+        <td>{{ obj.exit_time|date:"Y-m-d H:i"|default:"—" }}</td>
+        <td>{{ obj.duration_text }}</td>
+        <td>{{ obj.amount|money }}</td>
+        <td><span class="status {{ obj.status|status_class }}">{{ obj.get_status_display }}</span></td>
+        <td class="small text-muted">{{ obj.get_source_display }}</td>
+        <td class="small">
+            {% if obj.operator %}{{ obj.operator.display_name }}
+            {% elif obj.entry_operator %}{{ obj.entry_operator.display_name }}
+            {% else %}—{% endif %}
+        </td>
+        <td><button class="btn btn-sm btn-outline-primary" onclick="openDetail({{ obj.id }})">详情</button></td>
+    </tr>
+{% empty %}
+    <tr><td colspan="12" class="empty">没有符合条件的停车记录</td></tr>
+{% endfor %}

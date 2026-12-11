@@ -1,0 +1,116 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}车位图{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>可视化车位图</h2>
+        <div class="sub">
+            {% if lot %}{{ lot.name }} · 共 {{ stats.total }} 个车位 · 空闲 {{ stats.free }} · 占用 {{ stats.occupied }} · 停用 {{ stats.disabled }}
+            {% else %}请先创建车场{% endif %}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <form method="get" class="d-flex gap-2">
+            <select name="lot" class="form-select" style="width:180px;" onchange="this.form.submit()">
+                {% for item in lots %}
+                    <option value="{{ item.id }}" {% if lot and lot.id == item.id %}selected{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        <button class="btn btn-primary" onclick="openSpaceForm()">新增车位</button>
+        <a class="btn btn-outline-secondary" href="{% url 'lot_list' %}">返回车场列表</a>
+    </div>
+</div>
+
+<div class="card-box">
+    {% for zone, spaces in zones.items %}
+        <div class="space-zone">
+            <h4>{{ zone }} 区 · {{ spaces|length }} 个车位</h4>
+            <div class="space-grid">
+                {% for space in spaces %}
+                    <div class="space-cell {{ space.status }}" title="点击编辑">
+                        <span class="code">{{ space.code }}</span>
+                        <span class="tag">{{ space.get_status_display }}</span>
+                        <div class="d-flex justify-content-center gap-1 mt-1">
+                            <button class="btn btn-sm btn-link p-0 small"
+                                    onclick="openSpaceForm({{ space.id }}, '{{ space.zone|escapejs }}', '{{ space.code|escapejs }}', '{{ space.status }}')">编辑</button>
+                            {% if space.status == 'free' %}
+                                <button class="btn btn-sm btn-link p-0 small text-danger" onclick="deleteSpace({{ space.id }}, '{{ space }}')">删除</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% empty %}
+        <div class="empty">当前车场还没有配置具体车位，入场时按“总车位”判断容量。可点击「新增车位」逐个添加。</div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const LOT_ID = "{{ lot.id|default:'' }}";
+
+    async function openSpaceForm(id, zone, code, status) {
+        const html = `
+            <form id="modalForm" novalidate>
+                <input type="hidden" name="id" value="${id || ''}">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">所属车场</label>
+                        <select name="lot" class="form-select">
+                            {% for item in lots %}
+                                <option value="{{ item.id }}" {% if lot and lot.id == item.id %}selected{% endif %}>{{ item.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">区域</label>
+                        <input type="text" name="zone" class="form-control" value="${zone || 'A'}" maxlength="20">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">车位编号</label>
+                        <input type="text" name="code" class="form-control" value="${code || ''}" placeholder="如 001" maxlength="20">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">状态</label>
+                        <select name="status" class="form-select">
+                            <option value="free" ${status === 'free' ? 'selected' : ''}>空闲</option>
+                            <option value="occupied" ${status === 'occupied' ? 'selected' : ''}>占用</option>
+                            <option value="disabled" ${status === 'disabled' ? 'selected' : ''}>停用</option>
+                        </select>
+                    </div>
+                </div>
+            </form>`;
+        SPMS.openFormModal({ title: id ? '编辑车位' : '新增车位', html: html });
+    }
+
+    document.addEventListener('submit', async function (event) {
+        if (event.target.id !== 'modalForm') return;
+        event.preventDefault();
+        const res = await SPMS.request("{% url 'space_save' %}", { method: 'POST', body: new FormData(event.target) });
+        if (!res.status) {
+            SPMS.showErrors(event.target, res.errors);
+            SPMS.toast(res.error, 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message);
+        setTimeout(() => window.location.reload(), 400);
+    });
+
+    function deleteSpace(id, code) {
+        SPMS.confirm(`确定删除车位 ${code} 吗？`, async function () {
+            const body = new FormData();
+            body.append('id', id);
+            const res = await SPMS.request("{% url 'space_delete' %}", { method: 'POST', body: body });
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            SPMS.toast(res.data.message);
+            setTimeout(() => window.location.reload(), 400);
+        });
+    }
+</script>
+{% endblock %}

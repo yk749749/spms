@@ -1,0 +1,335 @@
+{% extends 'layout.html' %}
+{% load static %}
+{% block title %}车辆入场{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>车辆入场</h2>
+        <div class="sub">
+            {{ lot.name|default:"未配置车场" }} · 剩余车位 <strong id="availableText">{{ available }}</strong> / {{ total }}
+            · 识别阈值 {{ threshold|floatformat:2 }}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'exit_page' %}" class="btn btn-outline-secondary">切换到出场</a>
+        <span class="status {% if model_ready %}status-paid{% else %}status-abnormal{% endif %} align-self-center">
+            {% if model_ready %}识别模型就绪{% else %}模型不可用，仅可人工录入{% endif %}
+        </span>
+    </div>
+</div>
+
+<div class="camera-grid">
+    <div>
+        <div class="card-box">
+            <div class="camera-stage" id="stage">
+                <div class="camera-placeholder" id="placeholder">
+                    <div style="font-size:15px;margin-bottom:6px;">摄像头未开启</div>
+                    <div class="small-note">点击下方「开启摄像头」，车辆到达时抓拍识别</div>
+                </div>
+                <video id="video" autoplay playsinline muted style="display:none;"></video>
+                <div class="plate-frame" id="plateFrame"></div>
+            </div>
+
+            <div class="camera-actions">
+                <button class="btn btn-primary" id="btnStart">开启摄像头</button>
+                <button class="btn btn-warning" id="btnCapture" disabled>抓拍并识别</button>
+                <label class="btn btn-outline-secondary mb-0">
+                    从文件选择
+                    <input type="file" accept="image/*" id="fileInput" style="display:none;">
+                </label>
+                <button class="btn btn-outline-secondary" id="btnStop" disabled>关闭摄像头</button>
+            </div>
+            <canvas id="canvas" style="display:none;"></canvas>
+            <div class="small-note mt-2">提示：Chrome 摄像头权限只对 127.0.0.1 / https 开放，请用 127.0.0.1 访问。</div>
+        </div>
+    </div>
+
+    <div>
+        <div class="result-panel" id="resultPanel">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small-note">本次识别</div>
+                    <div class="result-big" id="resultPlate">等待抓拍</div>
+                </div>
+                <span class="status status-free" id="resultStatus">未开始</span>
+            </div>
+
+            <div class="mt-3">
+                <div class="d-flex justify-content-between small">
+                    <span class="muted">识别置信度</span><span id="confText">—</span>
+                </div>
+                <div class="confidence-bar"><i id="confBar" style="width:0%"></i></div>
+            </div>
+
+            <div class="mt-3">
+                <div class="kv"><span>识别耗时</span><span id="elapsedText">—</span></div>
+                <div class="kv"><span>车主 / 手机</span><span id="ownerText">—</span></div>
+                <div class="kv"><span>月卡</span><span id="cardText">—</span></div>
+                <div class="kv"><span>分配车位</span><span id="spaceText">—</span></div>
+                <div class="kv"><span>入场时间</span><span id="entryTimeText">—</span></div>
+            </div>
+
+            <div class="mt-3 d-none" id="ownerWrap">
+                <label class="form-label small mb-1" for="ownerInput">车主姓名（新车辆补填）</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="ownerInput" maxlength="30"
+                           placeholder="如：张伟" autocomplete="off">
+                    <button class="btn btn-outline-primary" type="button" id="btnSaveOwner">保存车主</button>
+                </div>
+                <div class="small-note mt-1">识别到的新车牌还没有车主姓名，问一句就能补上；也可以之后在台账点「填车主」。</div>
+            </div>
+
+            <div class="mt-3 d-none" id="imageWrap">
+                <img id="capturePreview" src="" alt="抓拍图" style="width:100%;border-radius:10px;border:1px solid var(--line);">
+            </div>
+
+            <div class="mt-3 d-none" id="detailWrap">
+                <div class="small-note mb-1">计费/提示明细</div>
+                <div class="receipt" id="detailText"></div>
+            </div>
+        </div>
+
+        <div class="card-box mt-3">
+            <div class="section-title">最近进场车辆</div>
+            <table class="table table-sm align-middle mb-0">
+                <tbody id="recentBody">
+                {% for item in recent %}
+                    <tr>
+                        <td><span class="plate">{{ item.plate_no }}</span></td>
+                        <td class="text-muted small">{{ item.entry_time|date:"H:i" }}</td>
+                        <td class="text-end small">{{ item.space|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td class="empty">暂无在场车辆</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 人工确认车牌 -->
+<div class="modal fade" id="confirmPlateModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">人工确认车牌</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2 small" id="confirmReason">识别置信度较低，请核对车牌。</div>
+                <img id="confirmImage" src="" alt="抓拍图" style="width:100%;border-radius:10px;margin-bottom:12px;display:none;">
+                <label class="form-label">车牌号</label>
+                <input type="text" class="form-control" id="confirmPlate" placeholder="如：川A12345" maxlength="10">
+                <div class="invalid-hint" id="confirmHint"></div>
+                <div class="small-note mt-2">确认后将以此车牌建单，记录标记为「人工录入」，并生成一条低置信异常。</div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">重新抓拍</button>
+                <button class="btn btn-primary" id="btnConfirmSubmit">确认并入场</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{% static 'js/parking.js' %}"></script>
+<script>
+    const ENTRY_URL = "{% url 'entry_recognize' %}";
+    const OWNER_URL = "{% url 'record_owner' %}";
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const frame = document.getElementById('plateFrame');
+    const placeholder = document.getElementById('placeholder');
+
+    let pendingConfirm = null;
+    let currentPlate = '';
+
+    async function startCamera() {
+        try {
+            await ParkingCamera.start(video);
+            video.style.display = 'block';
+            placeholder.style.display = 'none';
+            document.getElementById('btnCapture').disabled = false;
+            document.getElementById('btnStop').disabled = false;
+            document.getElementById('btnStart').disabled = true;
+        } catch (err) {
+            SPMS.toast(err.message || '摄像头开启失败', 'error');
+        }
+    }
+
+    function stopCamera() {
+        ParkingCamera.stop(video);
+        video.style.display = 'none';
+        placeholder.style.display = 'grid';
+        document.getElementById('btnCapture').disabled = true;
+        document.getElementById('btnStop').disabled = true;
+        document.getElementById('btnStart').disabled = false;
+        ParkingCamera.hideFrame(frame);
+    }
+
+    async function captureAndSend() {
+        try {
+            const blob = await ParkingCamera.capture(video, canvas);
+            await sendBlob(blob);
+        } catch (err) {
+            SPMS.toast(err.message || '抓拍失败', 'error');
+        }
+    }
+
+    async function sendBlob(blob) {
+        const form = new FormData();
+        form.append('image', blob, 'capture.jpg');
+        setBusy(true);
+        const res = await SPMS.request(ENTRY_URL, { method: 'POST', body: form });
+        setBusy(false);
+        handleResult(res);
+    }
+
+    function setBusy(busy) {
+        document.getElementById('btnCapture').disabled = busy;
+        if (busy) setStatus('识别中…', 'status-in');
+    }
+
+    function setStatus(text, cls) {
+        const el = document.getElementById('resultStatus');
+        el.textContent = text;
+        el.className = 'status ' + (cls || 'status-free');
+    }
+
+    function fillCommon(data) {
+        document.getElementById('resultPlate').textContent = data.plate || data.plate_no || '未识别';
+        const conf = data.confidence;
+        if (conf === null || conf === undefined) {
+            document.getElementById('confText').textContent = '人工确认';
+            document.getElementById('confBar').style.width = '0%';
+        } else {
+            document.getElementById('confText').textContent = (conf * 100).toFixed(1) + '%';
+            document.getElementById('confBar').style.width = Math.min(100, conf * 100) + '%';
+        }
+        document.getElementById('elapsedText').textContent = data.elapsed_ms ? data.elapsed_ms + ' ms' : '—';
+        const img = data.image_url || '';
+        if (img) {
+            document.getElementById('imageWrap').classList.remove('d-none');
+            document.getElementById('capturePreview').src = img;
+        }
+    }
+
+    function handleResult(res) {
+        if (!res.status) {
+            setStatus('未入场', 'status-abnormal');
+            const detail = document.getElementById('detailWrap');
+            detail.classList.remove('d-none');
+            document.getElementById('detailText').textContent = res.error || '处理失败';
+            SPMS.toast(res.error || '处理失败', 'error');
+            if (res.data && res.data.plate_no) {
+                document.getElementById('resultPlate').textContent = res.data.plate_no;
+            }
+            return;
+        }
+        const data = res.data;
+        fillCommon(data);
+
+        if (data.need_confirm) {
+            setStatus('需人工确认', 'status-abnormal');
+            document.getElementById('ownerWrap').classList.add('d-none');
+            pendingConfirm = data;
+            document.getElementById('confirmReason').textContent = data.message || '请核对车牌';
+            document.getElementById('confirmPlate').value = data.plate || '';
+            const img = document.getElementById('confirmImage');
+            if (data.image_url) { img.src = data.image_url; img.style.display = 'block'; } else { img.style.display = 'none'; }
+            document.getElementById('confirmHint').textContent = '';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('confirmPlateModal')).show();
+            return;
+        }
+
+        setStatus(data.status_text || '已入场', 'status-paid');
+        currentPlate = data.plate_no || '';
+        document.getElementById('ownerText').textContent = data.owner || '未建档车辆';
+        const ownerWrap = document.getElementById('ownerWrap');
+        const ownerInput = document.getElementById('ownerInput');
+        if (data.need_owner) {
+            ownerWrap.classList.remove('d-none');
+            ownerInput.value = '';
+        } else {
+            ownerWrap.classList.add('d-none');
+        }
+        document.getElementById('cardText').textContent = data.card_valid
+            ? `有效（至 ${data.card_end}）`
+            : (data.card_end === '' ? '无有效月卡' : '');
+        document.getElementById('spaceText').textContent = data.space || '未分配';
+        document.getElementById('entryTimeText').textContent = data.entry_time || '—';
+        document.getElementById('availableText').textContent = data.available;
+        ParkingCamera.showFrame(frame, null);
+        document.getElementById('detailWrap').classList.remove('d-none');
+        document.getElementById('detailText').textContent = data.duplicate_request
+            ? '60 秒内重复请求，已返回首次入场结果（未重复建单）。'
+            : '入场成功，抓拍图与识别置信度已入库。';
+        SPMS.toast(data.message || '入场成功');
+
+        if (data.plate_no) {
+            const body = document.getElementById('recentBody');
+            const row = document.createElement('tr');
+            row.innerHTML = `<td><span class="plate">${data.plate_no}</span></td>
+                             <td class="text-muted small">${(data.entry_time || '').slice(-5)}</td>
+                             <td class="text-end small">${data.space || '—'}</td>`;
+            body.insertBefore(row, body.firstChild);
+        }
+    }
+
+    document.getElementById('btnStart').addEventListener('click', startCamera);
+    document.getElementById('btnStop').addEventListener('click', stopCamera);
+    document.getElementById('btnCapture').addEventListener('click', captureAndSend);
+
+    document.getElementById('fileInput').addEventListener('change', async function (event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        await sendBlob(file);
+        event.target.value = '';
+    });
+
+    document.getElementById('btnConfirmSubmit').addEventListener('click', async function () {
+        const plate = document.getElementById('confirmPlate').value.trim().toUpperCase();
+        const hint = document.getElementById('confirmHint');
+        if (!plate) { hint.textContent = '请输入车牌号'; return; }
+        const form = new FormData();
+        form.append('plate', plate);
+        form.append('confirmed', '1');
+        if (pendingConfirm && pendingConfirm.image_path) form.append('image_path', pendingConfirm.image_path);
+        const res = await SPMS.request(ENTRY_URL, { method: 'POST', body: form });
+        if (!res.status) {
+            hint.textContent = (res.errors && res.errors.plate && res.errors.plate[0]) || res.error;
+            return;
+        }
+        bootstrap.Modal.getInstance(document.getElementById('confirmPlateModal')).hide();
+        handleResult(res);
+    });
+
+    document.getElementById('confirmPlate').addEventListener('input', function () {
+        this.value = this.value.replace(/[·\s.]/g, '').toUpperCase();
+    });
+
+    // 补填车主：新识别的车牌还没有车主姓名时，现场问一句就能存
+    document.getElementById('btnSaveOwner').addEventListener('click', async function () {
+        const input = document.getElementById('ownerInput');
+        const owner = input.value.trim();
+        if (!currentPlate) return;
+        if (!owner) { SPMS.toast('请填写车主姓名', 'warn'); input.focus(); return; }
+        this.disabled = true;
+        const form = new FormData();
+        form.append('plate_no', currentPlate);
+        form.append('owner', owner);
+        const res = await SPMS.request(OWNER_URL, { method: 'POST', body: form });
+        this.disabled = false;
+        if (!res.status) {
+            SPMS.toast(res.error || '车主保存失败', 'error');
+            return;
+        }
+        document.getElementById('ownerText').textContent = res.data.owner;
+        document.getElementById('ownerWrap').classList.add('d-none');
+        SPMS.toast(res.data.message);
+    });
+</script>
+{% endblock %}

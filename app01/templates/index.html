@@ -1,0 +1,108 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}工作台{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>今日工作台</h2>
+        <div class="sub">{{ lot.name|default:"未配置车场" }} · {{ metrics.total_spaces }} 个车位 · 规则：免费 {{ rule.free_minutes|default:15 }} 分钟，封顶 {{ rule.daily_cap|default:30|money }} 元</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'entry_page' %}" class="btn btn-primary">车辆入场</a>
+        <a href="{% url 'exit_page' %}" class="btn btn-outline-secondary">车辆出场</a>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <div class="metric accent">
+        <div class="label">今日入场</div>
+        <div class="value">{{ metrics.entries_today }}<span class="unit">次</span></div>
+    </div>
+    <div class="metric">
+        <div class="label">今日出场</div>
+        <div class="value">{{ metrics.exits_today }}<span class="unit">次</span></div>
+    </div>
+    <div class="metric ok">
+        <div class="label">在场车辆 / 总车位</div>
+        <div class="value">{{ metrics.in_field }}<span class="unit">/ {{ metrics.total_spaces }}</span></div>
+    </div>
+    <div class="metric">
+        <div class="label">占用率</div>
+        <div class="value">{{ metrics.occupancy|pct }}<span class="unit">%</span></div>
+    </div>
+    <div class="metric accent">
+        <div class="label">今日收入</div>
+        <div class="value">{{ metrics.income_today|money }}<span class="unit">元</span></div>
+    </div>
+    <div class="metric danger">
+        <div class="label">待处理异常</div>
+        <div class="value">{{ metrics.pending_anomalies }}<span class="unit">条</span></div>
+    </div>
+</div>
+
+<div class="chart-grid" style="margin-top:16px;">
+    <div class="card-box">
+        <h3 class="section-title">当前在场车辆</h3>
+        <table class="table table-sm align-middle">
+            <thead><tr><th>车牌</th><th>车主</th><th>入场时间</th><th>已停</th><th>车位</th></tr></thead>
+            <tbody>
+            {% for item in recent %}
+                <tr>
+                    <td><span class="plate">{{ item.plate_no }}</span></td>
+                    <td>{{ item.vehicle.owner|default:"—" }}</td>
+                    <td>{{ item.entry_time|date:"m-d H:i" }}</td>
+                    <td>{{ item.duration_text }}</td>
+                    <td>{{ item.space|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="empty">暂无在场车辆</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card-box">
+        <h3 class="section-title">月卡到期提醒（7 天内）</h3>
+        <table class="table table-sm align-middle">
+            <thead><tr><th>车牌</th><th>到期日</th><th>剩余</th></tr></thead>
+            <tbody>
+            {% for card in expiring %}
+                <tr>
+                    <td><span class="plate">{{ card.plate_no }}</span></td>
+                    <td>{{ card.end_date|date:"Y-m-d" }}</td>
+                    <td>{{ card.days_left }} 天</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="3" class="empty">暂无临近到期的月卡</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if current_user.is_admin_role %}
+            <a href="{% url 'card_list' %}?expiring=1" class="btn btn-sm btn-outline-secondary mt-2">查看全部到期提醒</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card-box" style="margin-top:16px;">
+    <h3 class="section-title">最近动态</h3>
+    <table class="table table-hover align-middle">
+        <thead><tr><th>车牌</th><th>状态</th><th>入场</th><th>出场</th><th>时长</th><th>金额</th><th>操作员</th></tr></thead>
+        <tbody>
+        {% for item in recent_records %}
+            <tr>
+                <td><span class="plate">{{ item.plate_no }}</span></td>
+                <td><span class="status {{ item.status|status_class }}">{{ item.get_status_display }}</span></td>
+                <td>{{ item.entry_time|date:"m-d H:i" }}</td>
+                <td>{{ item.exit_time|date:"m-d H:i"|default:"—" }}</td>
+                <td>{{ item.duration_text }}</td>
+                <td>{{ item.amount|money }}</td>
+                <td>{{ item.operator.display_name|default:item.entry_operator.display_name|default:"—" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="empty">还没有停车记录</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

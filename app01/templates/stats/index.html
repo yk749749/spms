@@ -1,0 +1,152 @@
+{% extends 'layout.html' %}
+{% load static %}
+{% load spms_tags %}
+{% block title %}数据看板{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>数据看板</h2>
+        <div class="sub">数据来自数据库实时聚合 · 最近更新 <span id="updatedAt">—</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" onclick="loadStats()">刷新数据</button>
+        <a class="btn btn-outline-secondary" href="{% url 'record_export' %}">导出全部记录</a>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <div class="metric accent"><div class="label">今日入场</div><div class="value" id="mEntries">—<span class="unit">次</span></div></div>
+    <div class="metric"><div class="label">今日出场</div><div class="value" id="mExits">—<span class="unit">次</span></div></div>
+    <div class="metric ok"><div class="label">在场车辆 / 总车位</div><div class="value" id="mInField">—<span class="unit" id="mTotal">/ {{ total_spaces }}</span></div></div>
+    <div class="metric"><div class="label">占用率</div><div class="value" id="mOccupancy">—<span class="unit">%</span></div></div>
+    <div class="metric accent"><div class="label">今日收入</div><div class="value" id="mIncome">—<span class="unit">元</span></div></div>
+    <div class="metric danger"><div class="label">待处理异常</div><div class="value" id="mAnomaly">—<span class="unit">条</span></div></div>
+</div>
+
+<div class="chart-grid">
+    <div class="chart-box">
+        <h3>近 7 日收入趋势 <span class="small-note">（点击折线查看当日流水）</span></h3>
+        <div class="chart" id="trendChart"></div>
+    </div>
+    <div class="chart-box">
+        <h3>车型分布</h3>
+        <div class="chart" id="typeChart"></div>
+    </div>
+</div>
+
+<div class="chart-box" style="margin-top:16px;">
+    <h3>今日 24 小时进场分布</h3>
+    <div class="chart" id="hourChart" style="height:250px;"></div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{% static 'js/echarts.min.js' %}"></script>
+<script>
+    const DATA_URL = "{% url 'stats_data' %}";
+    const DAY_URL = "{% url 'stats_day' %}";
+
+    const trendChart = echarts.init(document.getElementById('trendChart'));
+    const typeChart = echarts.init(document.getElementById('typeChart'));
+    const hourChart = echarts.init(document.getElementById('hourChart'));
+
+    const NAVY = '#14395c';
+    const ACCENT = '#e9a23b';
+
+    function setMetric(id, value) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const unit = el.querySelector('.unit');
+        const unitText = unit ? unit.textContent : '';
+        el.innerHTML = `${value}<span class="unit">${unitText}</span>`;
+    }
+
+    function renderTrend(trend, dates) {
+        trendChart.setOption({
+            grid: { left: 46, right: 18, top: 18, bottom: 34 },
+            tooltip: {
+                trigger: 'axis',
+                formatter: p => `${p[0].axisValue}<br/>收入：¥${p[0].value.toFixed(2)}<br/><span style="color:#8aa0b5">点击查看当日流水</span>`,
+            },
+            xAxis: { type: 'category', data: trend.map(t => t.date), axisLine: { lineStyle: { color: '#cfd9e3' } }, axisLabel: { color: '#6b7c8f' } },
+            yAxis: { type: 'value', name: '元', splitLine: { lineStyle: { color: '#eef2f6' } }, axisLabel: { color: '#6b7c8f' } },
+            series: [{
+                name: '收入', type: 'line', smooth: true, symbolSize: 7,
+                data: trend.map(t => t.amount),
+                itemStyle: { color: ACCENT },
+                lineStyle: { width: 2.5, color: ACCENT },
+                areaStyle: { color: 'rgba(233,162,59,.14)' },
+            }],
+        });
+    }
+
+    trendChart.on('click', function (params) {
+        const date = trendDates[params.dataIndex];
+        showDay(date);
+    });
+    let trendDates = [];
+
+    async function showDay(date) {
+        if (!date) return;
+        const res = await SPMS.request(DAY_URL + '?date=' + date);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        const rows = res.data.rows;
+        const html = `
+            <div class="d-flex justify-content-between mb-2">
+                <strong>${res.data.date}</strong>
+                <span class="muted">${res.data.count} 笔 · 合计 ¥${res.data.total.toFixed(2)}</span>
+            </div>
+            <table class="table table-sm">
+                <thead><tr><th>车牌</th><th>入场</th><th>出场</th><th>时长</th><th>金额</th><th>状态</th></tr></thead>
+                <tbody>${rows.length ? rows.map(r => `<tr><td>${r.plate_no}</td><td>${r.entry_time}</td><td>${r.exit_time}</td><td>${r.duration_text}</td><td>¥${r.amount.toFixed(2)}</td><td>${r.status_text}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">当日无出场流水</td></tr>'}</tbody>
+            </table>`;
+        SPMS.openFormModal({ title: '当日收费流水', html: html, hideSubmit: true });
+    }
+
+    async function loadStats() {
+        const res = await SPMS.request(DATA_URL);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        const { cards, trend, car_types, hours, updated_at } = res.data;
+
+        setMetric('mEntries', cards.entries_today);
+        setMetric('mExits', cards.exits_today);
+        setMetric('mInField', cards.in_field);
+        const inFieldUnit = document.getElementById('mInField').querySelector('.unit');
+        if (inFieldUnit) inFieldUnit.textContent = '/ ' + cards.total_spaces;
+        setMetric('mOccupancy', cards.occupancy);
+        setMetric('mIncome', cards.income_today.toFixed(2));
+        setMetric('mAnomaly', cards.pending_anomalies);
+        document.getElementById('updatedAt').textContent = updated_at;
+
+        trendDates = trend.map(t => t.full_date);
+        renderTrend(trend);
+
+        typeChart.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} 辆（{d}%）' },
+            legend: { bottom: 0, textStyle: { color: '#6b7c8f' } },
+            series: [{
+                type: 'pie', radius: ['42%', '68%'], center: ['50%', '44%'],
+                itemStyle: { borderColor: '#fff', borderWidth: 3 },
+                label: { formatter: '{b}\n{c} 辆', color: '#40566c', fontSize: 11 },
+                data: car_types,
+                color: [NAVY, ACCENT, '#3f8f74', '#7d93a8', '#b7791f'],
+            }],
+        });
+
+        hourChart.setOption({
+            grid: { left: 46, right: 18, top: 18, bottom: 30 },
+            tooltip: { trigger: 'axis' },
+            xAxis: { type: 'category', data: hours.map(h => h.hour), axisLabel: { color: '#6b7c8f', interval: 2 }, axisLine: { lineStyle: { color: '#cfd9e3' } } },
+            yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f6' } }, axisLabel: { color: '#6b7c8f' } },
+            series: [{ type: 'bar', data: hours.map(h => h.count), barWidth: '46%', itemStyle: { color: '#2f6f9e', borderRadius: [4, 4, 0, 0] } }],
+        });
+    }
+
+    loadStats();
+    setInterval(loadStats, 60000);
+    window.addEventListener('resize', function () {
+        trendChart.resize(); typeChart.resize(); hourChart.resize();
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}车场与车位{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>车场与车位</h2>
+        <div class="sub">车场基础信息决定“车位已满”判定；车位图用于车位级管理</div>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-primary" onclick="openLotForm()">新增车场</button>
+        {% if lots %}<a class="btn btn-outline-secondary" href="{% url 'space_page' %}?lot={{ lots.0.id }}">查看车位图</a>{% endif %}
+    </div>
+</div>
+
+<div class="card-box">
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:56px;">ID</th>
+            <th>名称</th>
+            <th style="width:100px;">总车位</th>
+            <th>地址</th>
+            <th style="width:84px;">启用</th>
+            <th style="width:120px;">车位记录</th>
+            <th style="width:190px;">操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for lot in lots %}
+            <tr>
+                <td>{{ lot.id }}</td>
+                <td>{{ lot.name }}</td>
+                <td>{{ lot.total_spaces }}</td>
+                <td class="small text-muted">{{ lot.address|default:"—" }}</td>
+                <td><span class="status {% if lot.is_active %}status-paid{% else %}status-void{% endif %}">{{ lot.is_active|yesno:"启用,停用" }}</span></td>
+                <td class="small">{{ lot.spaces.count }} 个</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="openLotForm({{ lot.id }})">编辑</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'space_page' %}?lot={{ lot.id }}">车位图</a>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="empty">还没有车场，请先新增一个车场</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    async function openLotForm(id) {
+        const res = await SPMS.request("{% url 'lot_form' %}" + (id ? '?id=' + id : ''));
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        SPMS.openFormModal({ title: id ? '编辑车场' : '新增车场', html: res.data.html });
+    }
+
+    document.addEventListener('submit', async function (event) {
+        if (event.target.id !== 'modalForm') return;
+        event.preventDefault();
+        const res = await SPMS.request("{% url 'lot_save' %}", { method: 'POST', body: new FormData(event.target) });
+        if (!res.status) {
+            SPMS.showErrors(event.target, res.errors);
+            SPMS.toast(res.error, 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message);
+        setTimeout(() => window.location.reload(), 500);
+    });
+</script>
+{% endblock %}

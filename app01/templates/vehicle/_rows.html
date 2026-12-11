@@ -1,0 +1,40 @@
+{% load spms_tags %}
+{% for obj in queryset %}
+    <tr>
+        <td>{{ obj.id }}</td>
+        <td><span class="plate {% if obj.car_type == 'new_energy' %}green{% endif %}">{{ obj.plate_no }}</span></td>
+        <td>{{ obj.owner }}</td>
+        <td>{{ obj.phone|default:"—" }}</td>
+        <td>{{ obj.get_car_type_display }}</td>
+        <td>
+            {% if obj.has_valid_card %}
+                <span class="status status-card">有效</span>
+            {% else %}
+                <span class="text-muted small">无</span>
+            {% endif %}
+        </td>
+        <td>
+            {% if obj.photo %}
+                <img src="{{ obj.photo.url }}" class="thumb" alt="车辆照片">
+            {% else %}
+                <span class="thumb-empty">无图</span>
+            {% endif %}
+        </td>
+        <td>
+            <span class="status {% if obj.status == 'active' %}status-paid{% else %}status-void{% endif %}">
+                {{ obj.get_status_display }}
+            </span>
+        </td>
+        <td>
+            {% if current_user.is_admin_role %}
+                <button class="btn btn-sm btn-outline-primary" onclick="openVehicleForm({{ obj.id }})">编辑</button>
+                <button class="btn btn-sm btn-outline-danger"
+                        onclick="deleteVehicle({{ obj.id }}, '{{ obj.plate_no }}', '{{ obj.owner|escapejs }}')">删除</button>
+            {% else %}
+                <span class="text-muted small">仅管理员可编辑</span>
+            {% endif %}
+        </td>
+    </tr>
+{% empty %}
+    <tr><td colspan="9" class="empty">没有符合条件的车辆</td></tr>
+{% endfor %}

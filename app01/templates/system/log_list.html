@@ -1,0 +1,60 @@
+{% extends 'layout.html' %}
+{% block title %}操作日志{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>操作日志</h2>
+        <div class="sub">记录补录、改价、作废、导入、配置变更等关键动作，共 {{ total_count }} 条</div>
+    </div>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get">
+            <input type="text" name="q" value="{{ keyword }}" class="form-control" style="width:240px;" placeholder="账号 / 对象 / 明细">
+            <select name="action" class="form-select" style="width:150px;">
+                <option value="">全部动作</option>
+                {% for item in actions %}
+                    <option value="{{ item }}" {% if action == item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-outline-secondary" type="submit">筛选</button>
+            {% if keyword or action %}<a href="{% url 'log_list' %}" class="btn btn-link btn-sm">重置</a>{% endif %}
+        </form>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:160px;">时间</th>
+            <th style="width:110px;">操作人</th>
+            <th style="width:120px;">动作</th>
+            <th style="width:180px;">对象</th>
+            <th>明细</th>
+            <th style="width:120px;">IP</th>
+        </tr>
+        </thead>
+        <tbody id="logRows">
+        {% include 'system/_log_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="logPagination">{{ page_string }}</div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    document.querySelectorAll('#logPagination a').forEach(function (link) {
+        link.addEventListener('click', async function (event) {
+            event.preventDefault();
+            const url = link.getAttribute('href');
+            const res = await SPMS.request("{% url 'log_fragment' %}" + url.replace('?', '?'));
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            document.getElementById('logRows').innerHTML = res.data.rows;
+            document.getElementById('logPagination').innerHTML = res.data.pagination;
+        });
+    });
+</script>
+{% endblock %}

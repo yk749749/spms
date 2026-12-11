@@ -1,0 +1,24 @@
+{% load spms_tags %}
+{% for obj in queryset %}
+    <tr>
+        <td>{{ obj.id }}</td>
+        <td>{{ obj.username }}</td>
+        <td>{{ obj.real_name|default:"—" }}</td>
+        <td>{{ obj.phone|default:"—" }}</td>
+        <td><span class="status {% if obj.is_admin_role %}status-card{% else %}status-in{% endif %}">{{ obj.get_role_display }}</span></td>
+        <td><span class="status {% if obj.is_active %}status-paid{% else %}status-void{% endif %}">{{ obj.is_active|yesno:"正常,禁用" }}</span></td>
+        <td class="small text-muted">{{ obj.last_login|date:"Y-m-d H:i"|default:"从未登录" }}</td>
+        <td>
+            {% if current_user.is_admin_role %}
+                <button class="btn btn-sm btn-outline-primary" onclick="openUserForm({{ obj.id }})">编辑</button>
+                {% if obj.id != current_user.id %}
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteUser({{ obj.id }}, '{{ obj.username|escapejs }}')">删除</button>
+                {% endif %}
+            {% else %}
+                <span class="small text-muted">—</span>
+            {% endif %}
+        </td>
+    </tr>
+{% empty %}
+    <tr><td colspan="8" class="empty">没有符合条件的用户</td></tr>
+{% endfor %}

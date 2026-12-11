@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Django
+db.sqlite3
+/staticfiles/
+/logs/
+/media/
+
+# IDE
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Env / secrets（真实口令只放本机，不入库）
+.env
+*.local
+spms/local_settings.py
+
+# SQL dumps and backups
+/backup/
+*.sql
+
+# 模型压缩包（仓库只保留 onnx 权重，不提交下载包）
+*.zip
+
+# 测试 / 覆盖率
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 本地临时
+*.tmp
+*.bak

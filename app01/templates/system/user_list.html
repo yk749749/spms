@@ -1,0 +1,94 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}系统用户{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>系统用户</h2>
+        <div class="sub">共 {{ total_count }} 个账号 · 管理员可维护档案、规则；收费员负责进出场操作</div>
+    </div>
+    <button class="btn btn-primary" onclick="openUserForm()">新增用户</button>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get">
+            <input type="text" name="q" value="{{ keyword }}" class="form-control" style="width:200px;" placeholder="账号 / 姓名">
+            <select name="role" class="form-select" style="width:130px;">
+                <option value="">全部角色</option>
+                {% for value, label in role_choices %}
+                    <option value="{{ value }}" {% if role == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-outline-secondary" type="submit">筛选</button>
+        </form>
+        <div class="small-note">新增用户默认密码 123456，首次登录后请修改</div>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:56px;">ID</th>
+            <th>账号</th>
+            <th>姓名</th>
+            <th style="width:130px;">手机号</th>
+            <th style="width:100px;">角色</th>
+            <th style="width:100px;">状态</th>
+            <th style="width:150px;">最近登录</th>
+            <th style="width:130px;">操作</th>
+        </tr>
+        </thead>
+        <tbody id="userRows">
+        {% include 'system/_user_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="userPagination">{{ page_string }}</div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const USER_FRAGMENT = "{% url 'user_fragment' %}";
+
+    async function refreshUsers() {
+        const query = new URLSearchParams(window.location.search).toString();
+        const res = await SPMS.request(USER_FRAGMENT + '?' + query);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        document.getElementById('userRows').innerHTML = res.data.rows;
+        document.getElementById('userPagination').innerHTML = res.data.pagination;
+    }
+
+    async function openUserForm(id) {
+        const res = await SPMS.request("{% url 'user_form' %}" + (id ? '?id=' + id : ''));
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        SPMS.openFormModal({ title: id ? '编辑用户' : '新增用户', html: res.data.html });
+    }
+
+    document.addEventListener('submit', async function (event) {
+        if (event.target.id !== 'modalForm') return;
+        event.preventDefault();
+        const res = await SPMS.request("{% url 'user_save' %}", { method: 'POST', body: new FormData(event.target) });
+        if (!res.status) {
+            SPMS.showErrors(event.target, res.errors);
+            SPMS.toast(res.error, 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message);
+        refreshUsers();
+    });
+
+    function deleteUser(id, username) {
+        SPMS.confirm(`确定删除账号「${username}」吗？`, async function () {
+            const body = new FormData();
+            body.append('id', id);
+            const res = await SPMS.request("{% url 'user_delete' %}", { method: 'POST', body: body });
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            SPMS.toast(res.data.message);
+            refreshUsers();
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,103 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}交接班{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>交接班结算</h2>
+        <div class="sub">{{ today|date:"Y-m-d" }} · 合计 {{ total_count }} 笔 · {{ total_amount|floatformat:2 }} 元</div>
+    </div>
+</div>
+
+<div class="card-box">
+    <div class="section-title">今日收费员汇总</div>
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr><th style="width:120px;">收费员</th><th>账号</th><th style="width:110px;">收费笔数</th><th style="width:130px;">收费金额(元)</th><th style="width:180px;">操作</th></tr>
+        </thead>
+        <tbody>
+        {% for row in summaries %}
+            <tr>
+                <td>{{ row.operator__real_name|default:row.operator__username }}</td>
+                <td class="small text-muted">{{ row.operator__username }}</td>
+                <td>{{ row.order_count }}</td>
+                <td>{{ row.amount|money }}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary"
+                            onclick="settle({{ row.operator_id }}, '{{ row.operator__real_name|default:row.operator__username|escapejs }}', {{ row.order_count }}, '{{ row.amount|money }}')">
+                        交接班结算
+                    </button>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5" class="empty">今日暂无已完成收费的记录</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card-box">
+    <div class="section-title">历史交接班</div>
+    <table class="table table-sm align-middle">
+        <thead><tr><th>收费员</th><th>开始</th><th>结束</th><th>笔数</th><th>金额</th><th>状态</th><th>备注</th></tr></thead>
+        <tbody>
+        {% for shift in shifts %}
+            <tr>
+                <td>{{ shift.operator.display_name }}</td>
+                <td class="small">{{ shift.start_time|date:"m-d H:i" }}</td>
+                <td class="small">{{ shift.end_time|date:"m-d H:i" }}</td>
+                <td>{{ shift.order_count }}</td>
+                <td>{{ shift.amount|money }}</td>
+                <td><span class="status {% if shift.status == 'closed' %}status-paid{% else %}status-in{% endif %}">{{ shift.get_status_display }}</span></td>
+                <td class="small text-muted">{{ shift.remark|default:"—" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="empty">暂无交接班记录</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="modal fade" id="settleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">交接班确认</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small-note mb-2" id="settleInfo"></div>
+                <label class="form-label">备注</label>
+                <input type="text" class="form-control" id="settleRemark" placeholder="如：晚班交接，现金已存入">
+                <input type="hidden" id="settleOperator">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" id="btnSettleSubmit">确认交接</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    function settle(operatorId, name, count, amount) {
+        document.getElementById('settleOperator').value = operatorId;
+        document.getElementById('settleInfo').textContent = `${name}：今日 ${count} 笔，合计 ${amount} 元`;
+        document.getElementById('settleRemark').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('settleModal')).show();
+    }
+
+    document.getElementById('btnSettleSubmit').addEventListener('click', async function () {
+        const body = new FormData();
+        body.append('operator_id', document.getElementById('settleOperator').value);
+        body.append('remark', document.getElementById('settleRemark').value);
+        const res = await SPMS.request("{% url 'shift_settle' %}", { method: 'POST', body: body });
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        bootstrap.Modal.getInstance(document.getElementById('settleModal')).hide();
+        SPMS.toast(res.data.message);
+        setTimeout(() => window.location.reload(), 500);
+    });
+</script>
+{% endblock %}

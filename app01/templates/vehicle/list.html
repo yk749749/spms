@@ -1,0 +1,109 @@
+{% extends 'layout.html' %}
+{% load spms_tags %}
+{% block title %}车辆档案{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h2>车辆档案</h2>
+        <div class="sub">共 {{ total_count }} 辆车 · 支持车牌 / 车主 / 手机号模糊搜索</div>
+    </div>
+    <button class="btn btn-primary" onclick="openVehicleForm()">新增车辆</button>
+</div>
+
+<div class="card-box">
+    <div class="toolbar">
+        <form method="get" id="searchForm">
+            <input type="text" name="q" value="{{ keyword }}" class="form-control" style="width:240px;"
+                   placeholder="车牌 / 车主 / 手机号">
+            <button class="btn btn-outline-secondary" type="submit">搜索</button>
+            {% if keyword %}<a href="{% url 'vehicle_list' %}" class="btn btn-link btn-sm">重置</a>{% endif %}
+        </form>
+        <div class="small-note">车牌需符合中国车牌格式（普通 7 位 / 新能源 8 位）</div>
+    </div>
+
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width:58px;">ID</th>
+            <th style="width:120px;">车牌</th>
+            <th>车主</th>
+            <th style="width:130px;">手机号</th>
+            <th style="width:100px;">车型</th>
+            <th style="width:88px;">月卡</th>
+            <th style="width:88px;">照片</th>
+            <th style="width:82px;">状态</th>
+            <th style="width:150px;">操作</th>
+        </tr>
+        </thead>
+        <tbody id="vehicleRows">
+        {% include 'vehicle/_rows.html' %}
+        </tbody>
+    </table>
+
+    <div class="mt-3" id="vehiclePagination">{{ page_string }}</div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    const FRAGMENT_URL = "{% url 'vehicle_fragment' %}";
+
+    function vehicleQuery() {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('fragment');
+        return params.toString();
+    }
+
+    async function refreshVehicleRows() {
+        const res = await SPMS.request(FRAGMENT_URL + '?' + vehicleQuery());
+        if (!res.status) { SPMS.toast(res.error || '列表刷新失败', 'error'); return; }
+        document.getElementById('vehicleRows').innerHTML = res.data.rows;
+        document.getElementById('vehiclePagination').innerHTML = res.data.pagination;
+    }
+
+    async function openVehicleForm(id) {
+        const url = "{% url 'vehicle_form' %}" + (id ? ('?id=' + id) : '');
+        const res = await SPMS.request(url);
+        if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+        SPMS.openFormModal({
+            title: id ? '编辑车辆' : '新增车辆',
+            html: res.data.html,
+        });
+    }
+
+    document.addEventListener('submit', async function (event) {
+        const form = event.target;
+        if (form.id !== 'modalForm') return;
+        event.preventDefault();
+
+        const submitBtn = document.getElementById('formModalSubmit');
+        submitBtn.disabled = true;
+        const res = await SPMS.request("{% url 'vehicle_save' %}", {
+            method: 'POST',
+            body: new FormData(form),
+        });
+        submitBtn.disabled = false;
+
+        if (!res.status) {
+            SPMS.showErrors(form, res.errors);
+            SPMS.toast(res.error || '保存失败', 'error');
+            return;
+        }
+        SPMS.closeFormModal();
+        SPMS.toast(res.data.message || '保存成功');
+        refreshVehicleRows();
+    });
+
+    function deleteVehicle(id, plate, owner) {
+        SPMS.confirm(`确定删除「${plate}（${owner}）」的档案吗？`, async function () {
+            const body = new FormData();
+            body.append('id', id);
+            const res = await SPMS.request("{% url 'vehicle_delete' %}", { method: 'POST', body: body });
+            if (!res.status) { SPMS.toast(res.error, 'error'); return; }
+            SPMS.toast(res.data.message);
+            refreshVehicleRows();
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,43 @@
+<form id="modalForm" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+    {% endif %}
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">车辆 <span class="text-danger">*</span></label>
+            {{ form.vehicle }}
+            {% if form.vehicle.errors %}<div class="invalid-hint">{{ form.vehicle.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">车主姓名</label>
+            {{ form.owner }}
+            {% if form.owner.errors %}<div class="invalid-hint">{{ form.owner.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">金额（元）</label>
+            {{ form.amount }}
+            {% if form.amount.errors %}<div class="invalid-hint">{{ form.amount.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">状态</label>
+            {{ form.status }}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">生效日期 <span class="text-danger">*</span></label>
+            {{ form.start_date }}
+            {% if form.start_date.errors %}<div class="invalid-hint">{{ form.start_date.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">到期日期 <span class="text-danger">*</span></label>
+            {{ form.end_date }}
+            {% if form.end_date.errors %}<div class="invalid-hint">{{ form.end_date.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-12">
+            <label class="form-label">备注</label>
+            {{ form.remark }}
+        </div>
+    </div>
+    <div class="small-note mt-3">到期日期早于生效日期时无法保存；有效期内车辆出场免收停车费。</div>
+</form>
